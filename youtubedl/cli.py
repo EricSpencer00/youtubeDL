@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import core
+from . import core, runner
 
 DEFAULT_PORT = 8765
 
@@ -39,6 +39,9 @@ def _shared_options() -> argparse.ArgumentParser:
     cookies.add_argument(
         "--no-cookies", dest="cookies_from_browser", action="store_const", const=None,
         help="do not read cookies from any browser",
+    )
+    parser.add_argument(
+        "--no-update", action="store_true", help="do not update yt-dlp automatically",
     )
     return parser
 
@@ -81,8 +84,8 @@ class _ProgressLine:
         self._enabled = sys.stderr.isatty()
 
     def __call__(self, progress: core.Progress) -> None:
-        if progress.status == "processing":
-            self._write("Processing...")
+        if progress.status != "downloading":
+            self._write("Updating yt-dlp..." if progress.status == "updating" else "Processing...")
             return
         parts = ["Downloading"]
         if progress.percent is not None:
@@ -114,7 +117,9 @@ def _run_downloads(args: argparse.Namespace) -> int:
         print(url, file=sys.stderr)
         line = _ProgressLine()
         try:
-            result = core.download(url, options, on_progress=line)
+            result = runner.download(
+                url, options, auto_update=not args.no_update, on_progress=line
+            )
         except (ValueError, core.DownloadFailed) as error:
             line.clear()
             print(f"Error: {error}", file=sys.stderr)
@@ -142,6 +147,7 @@ def main(argv: list[str] | None = None) -> int:
                 output_dir=args.output_dir,
                 browser=args.cookies_from_browser,
                 port=args.port,
+                auto_update=not args.no_update,
                 open_browser=not args.no_open,
             )
             return 0

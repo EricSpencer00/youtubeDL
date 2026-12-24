@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from youtubedl import core, web
+from youtubedl import core, runner, web
 
 URL = "https://x.com/someone/status/1577855540407197696"
 
@@ -30,7 +30,9 @@ def test_page_and_config(client, tmp_path):
     assert client.get("/api/config").json == {"browser": "brave:Work", "output_dir": str(tmp_path)}
 
 
-def test_download_end_to_end(client, mock_site, clip, browser_cookies, tmp_path):
+def test_download_end_to_end(client, mock_site, clip, browser_cookies, tmp_path, monkeypatch):
+    # Stay in this process, where the extractors and cookies are mocked.
+    monkeypatch.setattr(runner, "download", lambda *args, auto_update, **kwargs: core.download(*args, **kwargs))
     mock_site("x", clip(title="Post"))
 
     assert client.post("/api/jobs", json={"url": URL}).status_code == 201
@@ -46,7 +48,7 @@ def test_download_end_to_end(client, mock_site, clip, browser_cookies, tmp_path)
 
 def test_request_options_reach_the_downloader(client, monkeypatch, tmp_path):
     seen = []
-    monkeypatch.setattr(core, "download", lambda url, options, **k: seen.append(options) or core.Result("t", []))
+    monkeypatch.setattr(runner, "download", lambda url, options, **k: seen.append(options) or core.Result("t", []))
 
     client.post("/api/jobs", json={
         "url": URL, "format": "mp3", "max_height": 720, "playlist": True, "cookies": False,
@@ -64,7 +66,7 @@ def test_failures_are_shown(client, monkeypatch, error, message):
     def fail(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(core, "download", fail)
+    monkeypatch.setattr(runner, "download", fail)
     client.post("/api/jobs", json={"url": URL})
     assert wait_for(client, "failed")["errors"] == [message]
 
@@ -72,13 +74,13 @@ def test_failures_are_shown(client, monkeypatch, error, message):
 def test_cancel(client, monkeypatch):
     started = threading.Event()
 
-    def download(url, options, *, on_progress, is_cancelled):
+    def download(url, options, *, auto_update, on_progress, is_cancelled):
         started.set()
         while not is_cancelled():
             time.sleep(0.01)
         raise core.Cancelled
 
-    monkeypatch.setattr(core, "download", download)
+    monkeypatch.setattr(runner, "download", download)
     job_id = client.post("/api/jobs", json={"url": URL}).json["id"]
     assert started.wait(5)
     assert client.post(f"/api/jobs/{job_id}/cancel", json={}).status_code == 200

@@ -9,9 +9,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import yt_dlp
 from yt_dlp.cookies import SUPPORTED_BROWSERS, SUPPORTED_KEYRINGS, CookieLoadError
+from yt_dlp.postprocessor import FFmpegExtractAudioPP, FFmpegMetadataPP, FFmpegVideoRemuxerPP
 from yt_dlp.utils import DownloadCancelled, YoutubeDLError
+
+from .sites import SUNO_LOCKED, create_ydl
 
 DEFAULT_BROWSER = "brave"
 DEFAULT_OUTPUT_DIR = Path("~/Downloads")
@@ -28,6 +30,11 @@ _BROWSER_SPEC = re.compile(
 
 class DownloadFailed(Exception):
     """Nothing was downloaded; the message is suitable for showing to the user."""
+
+    def __init__(self, message: str, *, may_be_outdated: bool = False) -> None:
+        super().__init__(message)
+        # Whether a newer yt-dlp might succeed, as opposed to a problem on this computer.
+        self.may_be_outdated = may_be_outdated
 
 
 class Cancelled(Exception):
@@ -46,7 +53,7 @@ class Options:
 
 @dataclass(frozen=True)
 class Progress:
-    status: str  # "downloading" or "processing"
+    status: str  # "updating", "downloading" or "processing"
     title: str | None = None
     percent: float | None = None
     speed: float | None = None  # bytes per second
@@ -82,13 +89,44 @@ def parse_browser(spec: str) -> tuple[str, str | None, str | None, str | None]:
     return name, profile, keyring, container
 
 
-def validate_url(url: str) -> str:
-    """Return the URL stripped of whitespace, or raise ValueError if it isn't http(s)."""
-    url = url.strip()
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError(f"Not an http(s) URL: {url!r}")
+def validate_url(text: str) -> str:
+    """Return the http(s) URL in ``text``, or raise ValueError if there isn't one.
+
+    Accepts what people actually paste: a URL without "https://", or a phone's share
+    text such as "Check out this song https://...".
+    """
+    url = text.strip()
+    if re.search(r"\s", url):
+        match = re.search(r"https?://\S+", url, re.IGNORECASE)
+        url = match.group().rstrip(".,;!?)>\"'") if match else ""
+    elif re.match(r"[\w-]+(\.[\w-]+)*\.[a-z][\w-]+(:\d+)?([/?#]|$)", url, re.IGNORECASE):
+        url = f"https://{url}"
+    try:
+        parts = urlsplit(url)
+        valid = parts.scheme in ("http", "https") and parts.hostname
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError(f"Not a web address: {text.strip()!r}")
     return url
+
+
+class _Mp4OrMp3PP(FFmpegVideoRemuxerPP):
+    """Make an MP4, or an MP3 if the site only had audio (songs, podcasts)."""
+
+    def __init__(self, downloader=None) -> None:
+        super().__init__(downloader, preferedformat="mp4")
+
+    def run(self, info):
+        streams = self.get_metadata_object(info["filepath"])["streams"]
+        has_video = any(
+            stream.get("codec_type") == "video" and not stream.get("disposition", {}).get("attached_pic")
+            for stream in streams
+        )
+        if has_video:
+            return super().run(info)
+        extract = FFmpegExtractAudioPP(self._downloader, preferredcodec="mp3", preferredquality="192")
+        return extract.run(info)
 
 
 class _Log:
@@ -139,6 +177,7 @@ def build_params(options: Options) -> dict:
         params["format"] = "bestaudio/best"
         params["postprocessors"] = [
             {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
+            {"key": "FFmpegMetadata"},
         ]
     else:
         resolution = f"res:{options.max_height}" if options.max_height else "res"
@@ -146,9 +185,16 @@ def build_params(options: Options) -> dict:
         # Original language first, then resolution, then streams that are already mp4/m4a.
         params["format_sort"] = ["lang", resolution, "fps", "ext:mp4:m4a"]
         params["merge_output_format"] = "mp4"
-        params["postprocessors"] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}]
-    params["postprocessors"].append({"key": "FFmpegMetadata"})
+        # download() adds the postprocessors, because yt-dlp can't look up our own by name.
     return params
+
+
+def _collapse_locked(errors: list[str]) -> list[str]:
+    """Say once, not per song, that a Suno playlist can't be downloaded."""
+    locked = [error for error in errors if SUNO_LOCKED in error]
+    if len(locked) < 2:
+        return errors
+    return [error for error in errors if error not in locked] + [f"{len(locked)} songs skipped: {SUNO_LOCKED}"]
 
 
 def _percent(event: dict) -> float | None:
@@ -209,7 +255,10 @@ def download(
 
     info = None
     try:
-        with yt_dlp.YoutubeDL(params) as ydl:
+        with create_ydl(params) as ydl:
+            if options.format == "mp4":
+                ydl.add_post_processor(_Mp4OrMp3PP())
+                ydl.add_post_processor(FFmpegMetadataPP(ydl))
             check_cancelled()
             info = ydl.extract_info(url, download=True)
     except DownloadCancelled:
@@ -221,10 +270,14 @@ def download(
             "Turn cookies off (--no-cookies) to download without them."
         ) from error
     except (YoutubeDLError, OSError) as error:
-        raise DownloadFailed(str(error)) from error
+        raise DownloadFailed(str(error), may_be_outdated=True) from error
 
+    log.errors = _collapse_locked(log.errors)
     if not files:
-        raise DownloadFailed("\n".join(log.errors) or "No video or audio was found at that URL.")
+        raise DownloadFailed(
+            "\n".join(log.errors) or "No video or audio was found at that URL.",
+            may_be_outdated=not any(SUNO_LOCKED in error for error in log.errors),
+        )
     return Result(
         title=(info or {}).get("title") or files[0].stem,
         files=files,

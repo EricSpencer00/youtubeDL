@@ -2,21 +2,21 @@ from pathlib import Path
 
 import pytest
 
-from youtubedl import cli, core, web
+from youtubedl import cli, core, runner, web
 
 
 @pytest.fixture
 def downloads(monkeypatch):
-    """Replace core.download; URLs containing "bad" fail."""
+    """Replace runner.download; URLs containing "bad" fail."""
     calls = []
 
-    def download(url, options, *, on_progress):
+    def download(url, options, *, auto_update, on_progress):
         calls.append((url, options))
         if "bad" in url:
             raise core.DownloadFailed("it broke")
         return core.Result("t", [Path("/out/t.mp4")])
 
-    monkeypatch.setattr(core, "download", download)
+    monkeypatch.setattr(runner, "download", download)
     return calls
 
 
@@ -46,7 +46,7 @@ def test_failure_does_not_stop_later_urls(downloads, capsys):
 
 
 def test_partial_playlist_failure_sets_exit_code(monkeypatch, capsys):
-    monkeypatch.setattr(core, "download", lambda *a, **k: core.Result("t", [Path("/a.mp4")], ["item 2 failed"]))
+    monkeypatch.setattr(runner, "download", lambda *a, **k: core.Result("t", [Path("/a.mp4")], ["item 2 failed"]))
     assert cli.main(["https://e.com/1"]) == 1
     assert "item 2 failed" in capsys.readouterr().err
 
@@ -68,12 +68,21 @@ def test_ui_command(monkeypatch):
     calls = []
     monkeypatch.setattr(web, "serve", lambda **kwargs: calls.append(kwargs))
     assert cli.main(["ui", "--port", "9000", "--no-open", "-o", "/v"]) == 0
-    assert calls == [{"output_dir": Path("/v"), "browser": "brave", "port": 9000, "open_browser": False}]
+    assert calls == [{"output_dir": Path("/v"), "browser": "brave", "port": 9000, "open_browser": False,
+                      "auto_update": True}]
 
 
 def test_ctrl_c(monkeypatch):
     def interrupt(*args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(core, "download", interrupt)
+    monkeypatch.setattr(runner, "download", interrupt)
     assert cli.main(["https://e.com/1"]) == 130
+
+
+def test_no_update(monkeypatch):
+    seen = []
+    monkeypatch.setattr(runner, "download", lambda *a, auto_update, **k: seen.append(auto_update) or core.Result("t", []))
+    cli.main(["https://e.com/1"])
+    cli.main(["--no-update", "https://e.com/1"])
+    assert seen == [True, False]

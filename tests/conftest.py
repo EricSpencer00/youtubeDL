@@ -34,6 +34,7 @@ def no_internet(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setenv("no_proxy", "*")
+    monkeypatch.setenv("NO_PROXY", "*")
 
 
 @pytest.fixture(autouse=True)
@@ -64,18 +65,29 @@ def media_dir(tmp_path_factory):
          "-f", "lavfi", "-i", "sine=duration=1", "-shortest", str(directory / "clip.mp4")],
         check=True,
     )
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", str(directory / "song.ogg")], check=True
+    )
     return directory
 
 
 @pytest.fixture
 def media_server(media_dir):
-    """Serve media_dir on localhost; yields an object with .url and .cookies (seen by the server)."""
+    """Serve media_dir and .pages (path -> HTML) on localhost; .cookies records what clients sent."""
     cookies = []
+    pages = {}
 
     class Handler(SimpleHTTPRequestHandler):
         def do_GET(self):
             cookies.append(self.headers.get("Cookie"))
-            super().do_GET()
+            if self.path not in pages:
+                return super().do_GET()
+            body = pages[self.path].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         def log_message(self, *args):
             pass
@@ -83,6 +95,7 @@ def media_server(media_dir):
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(media_dir)))
     server.url = f"http://127.0.0.1:{server.server_port}"
     server.cookies = cookies
+    server.pages = pages
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
