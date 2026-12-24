@@ -95,3 +95,7 @@ They need ffmpeg.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Brave button
+
+With `youtubedl ui` running, open `brave://extensions`, turn on Developer mode, choose **Load unpacked** and pick `extension/`. The button opens the downloader with the current page filled in.

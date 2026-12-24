@@ -150,6 +150,10 @@ async function refresh() {
   if (delay) timer = setTimeout(refresh, delay);
 }
 
+// The browser extension passes the page to download. Only fill it in: starting takes a click.
+$("url").value = new URLSearchParams(location.search).get("url") || "";
+history.replaceState(null, "", "/");
+
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   showError("");
