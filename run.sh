@@ -1,41 +1,16 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Set up a virtual environment and start the localhost UI.
+# Arguments are passed on, e.g. ./run.sh --port 9000 --cookies-from-browser "brave:Profile 1"
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# This script sets up and runs the YouTube Downloader web application.
-
-# Exit immediately if a command exits with a non-zero status
-set -e
-
-# Check if Python3 and pip are installed
-if ! command -v python3 &> /dev/null || ! command -v pip &> /dev/null; then
-    echo "Python3 and pip are required to run this application. Please install them and try again."
+if ! command -v ffmpeg >/dev/null; then
+    echo "ffmpeg is required. Install it first (macOS: brew install ffmpeg)." >&2
     exit 1
 fi
 
-# Create a virtual environment
-echo "Creating a virtual environment..."
-python3 -m venv venv
-
-# Activate the virtual environment
-echo "Activating the virtual environment..."
-# For macOS and Linux
-if [[ "$OSTYPE" == "linux-gnu"* || "$OSTYPE" == "darwin"* ]]; then
-    source venv/bin/activate
-# For Windows
-elif [[ "$OSTYPE" == "msys" || "$OSTYPE" == "win32" ]]; then
-    source venv/Scripts/activate
-else
-    echo "Unsupported OS. Please activate the virtual environment manually."
-    exit 1
-fi
-
-# Install the required packages
-echo "Installing dependencies..."
-pip install -r requirements.txt
-
-# Run the Flask application
-echo "Starting the Flask application..."
-export FLASK_APP=src/web.py
-export FLASK_ENV=development
-flask run
-
-# Note: To stop the server, use Ctrl+C in the terminal.
+[ -d venv ] || python3 -m venv venv
+venv/bin/pip install --quiet --editable .
+# Sites change often, so always start with the newest yt-dlp.
+venv/bin/pip install --quiet --upgrade "yt-dlp[default,curl-cffi]"
+exec venv/bin/youtubedl ui "$@"
