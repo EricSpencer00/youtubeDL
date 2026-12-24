@@ -1,7 +1,11 @@
 .DS_Store
 node_modules
 dist
+build
 *.log
 /venv
-/venv
+/.venv
 *.env
+*.egg-info
+__pycache__
+.pytest_cache

@@ -1,65 +1,97 @@
-# YouTube Downloader
-A simple Python script to download either mp3s or mp4s from YouTube.
+# Video Downloader
 
-![static/menu_screenshot](static/menu_screenshot.png)
+Download video (MP4) or audio (MP3) from YouTube, Instagram, X and
+[the many other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md),
+from the command line or a page on localhost. It reads your login cookies from Brave, so it can
+download what you can see in your browser.
 
-## Table of Contents
-- [Installation](#installation)
-- [Usage](#usage)
-- [Running the Application](#running-the-application)
-- [Contributing](#contributing)
-- [License](#license)
+For personal use. Only download what you have the right to.
 
-## Installation
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/yourusername/youtubeDL.git
-   cd youtubeDL
-   ```
+![The localhost UI](static/menu_screenshot.png)
 
-2. **Create a virtual environment (optional but recommended):**
-   ```bash
-   # For macOS/Linux
-   python3 -m venv venv
-   source venv/bin/activate
+## Install
 
-   # For Windows
-   python -m venv venv
-   .\venv\Scripts\activate
-   ```
+You need:
 
-3. **Install the required dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+- Python 3.11 or newer
+- [ffmpeg](https://ffmpeg.org/download.html) (macOS: `brew install ffmpeg`)
+- [Deno](https://deno.com/) or a recent Node.js, which yt-dlp uses for YouTube (macOS: `brew install deno`)
 
-## Usage
-1. **Run the application:**
-   You can start the Flask web application using the provided shell script:
-   ```bash
-   ./run.sh
-   ```
-
-2. **Access the application:**
-   Open your web browser and go to `http://127.0.0.1:5000`.
-
-3. **Download a video:**
-   - Paste the YouTube URL into the input field.
-   - Select the desired format (MP3 or MP4).
-   - Click the "Download" button.
-
-## Running the Application
-### Using the Shell Script
-The `run.sh` script automates the setup and execution of the web application. It includes commands to create a virtual environment, install dependencies, and run the Flask server.
-
-### Manual Execution
-If you prefer to run the application manually, you can do so with the following command:
 ```bash
-python src/web.py
+git clone https://github.com/EricSpencer00/youtubeDL.git
+cd youtubeDL
+python3 -m venv venv
+source venv/bin/activate   # Windows: .\venv\Scripts\activate
+pip install -e .
 ```
 
-## Contributing
-Contributions are welcome! Please open an issue or submit a pull request for any improvements or bug fixes.
+## Localhost UI
+
+```bash
+youtubedl ui
+```
+
+This opens <http://127.0.0.1:8765>. `./run.sh` does the same on macOS and Linux, and also handles
+the virtual environment and updates yt-dlp first.
+
+The page is only reachable from your own computer. Use `--port` to change the port and `--no-open`
+to stop it opening a tab. Cancelling a download leaves its `.part` file, so that downloading the same
+URL again can resume.
+
+## Command line
+
+```bash
+youtubedl "https://www.youtube.com/watch?v=..."
+youtubedl -f mp3 "https://www.youtube.com/watch?v=..."
+youtubedl --max-height 1080 -o ~/Movies "https://x.com/.../status/..." "https://www.instagram.com/reel/..."
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-f`, `--format` | `mp4` (default) or `mp3` |
+| `--max-height` | Prefer video no taller than this, e.g. `1080` |
+| `-o`, `--output-dir` | Where to save files (default `~/Downloads`) |
+| `--playlist` | If a video URL also names a playlist, download all of it |
+| `--cookies-from-browser` | Browser to read cookies from (default `brave`) |
+| `--no-cookies` | Do not read browser cookies |
+
+A URL that is itself a playlist, channel or multi-video post always downloads every video in it.
+
+## Cookies
+
+Cookies come from Brave by default. If you have several Brave profiles, the most recently used one
+is read. To choose one, use its folder name (the last part of "Profile Path" on `brave://version`):
+
+```bash
+youtubedl --cookies-from-browser "brave:Profile 1" URL
+youtubedl ui --cookies-from-browser "brave:Profile 1"
+```
+
+`chrome`, `firefox`, `safari`, `edge` and others work too. On macOS, you may be asked to allow access
+to "Brave Safe Storage" in your keychain. On Windows, yt-dlp often cannot decrypt cookies from
+Brave and other Chromium browsers; use Firefox there.
+
+Cookies are read on your computer for each download, are only sent to the sites they belong to, and
+are not saved by this tool. Sites can restrict accounts that download a lot, so use `--no-cookies`
+for public videos if that worries you.
+
+## Troubleshooting
+
+- **A site stopped working:** update yt-dlp with `pip install -U "yt-dlp[default,curl-cffi]"`.
+- **"Could not read cookies from brave":** check that Brave is installed and you have opened it at
+  least once, or use `--no-cookies`.
+- **Instagram or X photos:** only video and audio are supported.
+
+## Tests
+
+```bash
+pip install -e ".[test]"
+pytest
+```
+
+The tests replace the YouTube, Instagram and X extractors with mocks and never use the internet.
+They need ffmpeg.
 
 ## License
-This project is licensed under the MIT License. See the LICENSE file for more details.
+
+MIT. See [LICENSE](LICENSE).
