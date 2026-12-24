@@ -1,6 +1,6 @@
 # Video Downloader
 
-Download video (MP4) or audio (MP3) from YouTube, Instagram, X and
+Download video (MP4) or audio (MP3) from YouTube, Instagram, X, Treblo and
 [the many other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md),
 from the command line or a page on localhost. It reads your login cookies from Brave, so it can
 download what you can see in your browser.
@@ -31,8 +31,8 @@ pip install -e .
 youtubedl ui
 ```
 
-This opens <http://127.0.0.1:8765>. `./run.sh` does the same on macOS and Linux, and also handles
-the virtual environment and updates yt-dlp first.
+This opens <http://127.0.0.1:8765>. `./run.sh` does the same on macOS and Linux, and also sets
+up the virtual environment.
 
 The page is only reachable from your own computer. Use `--port` to change the port and `--no-open`
 to stop it opening a tab. Cancelling a download leaves its `.part` file, so that downloading the same
@@ -54,8 +54,35 @@ youtubedl --max-height 1080 -o ~/Movies "https://x.com/.../status/..." "https://
 | `--playlist` | If a video URL also names a playlist, download all of it |
 | `--cookies-from-browser` | Browser to read cookies from (default `brave`) |
 | `--no-cookies` | Do not read browser cookies |
+| `--no-update` | Do not update yt-dlp automatically |
 
 A URL that is itself a playlist, channel or multi-video post always downloads every video in it.
+
+## What you can paste
+
+- Any site yt-dlp supports.
+- **Treblo:** songs, playlists, artists and tags.
+- **Suno:** songs, share links, playlists and profiles, but only songs Suno offers your account as a
+  file. For everyone else's songs it only provides an encrypted stream, which this tool does not
+  decrypt. Your own songs can also be downloaded on suno.com.
+- **Any other page** that mentions a media file in its HTML or embeds a player from a supported site.
+  If there are several files you get the first; use `--playlist` for all of them.
+- Links without `https://`, and share text with a link in it.
+
+If a site only has audio, you get an MP3 even when MP4 is selected.
+
+These won't work: DRM-protected services such as Netflix and Spotify, and pages that only load their
+player by running JavaScript, unless yt-dlp knows the site.
+
+## Automatic updates
+
+Sites regularly change in ways that break downloaders, and yt-dlp releases fixes. This tool:
+
+- looks for a new yt-dlp release once a day, before a download
+- when a download fails, installs yt-dlp's newest nightly build and tries again (at most once an hour)
+
+Updates apply to the next download, so there is no need to restart the UI. They are installed with pip
+into the Python environment the tool runs in. Turn them off with `--no-update`.
 
 ## Cookies
 
@@ -77,9 +104,11 @@ for public videos if that worries you.
 
 ## Troubleshooting
 
-- **A site stopped working:** update yt-dlp with `pip install -U "yt-dlp[default,curl-cffi]"`.
+- **A site stopped working:** it is usually fixed by the automatic update within a few days. The
+  error message says if updating failed.
 - **"Could not read cookies from brave":** check that Brave is installed and you have opened it at
   least once, or use `--no-cookies`.
+- **"Unsupported URL":** no media was found on that page.
 - **Instagram or X photos:** only video and audio are supported.
 
 ## Tests

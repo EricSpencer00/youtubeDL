@@ -11,6 +11,4 @@ fi
 
 [ -d venv ] || python3 -m venv venv
 venv/bin/pip install --quiet --editable .
-# Sites change often, so always start with the newest yt-dlp.
-venv/bin/pip install --quiet --upgrade "yt-dlp[default,curl-cffi]"
 exec venv/bin/youtubedl ui "$@"

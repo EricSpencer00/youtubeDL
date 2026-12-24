@@ -156,10 +156,21 @@ def test_missing_ffmpeg(options, monkeypatch):
         core.download(URLS["youtube"], options)
 
 
-@pytest.mark.parametrize("url", ["", "not a url", "file:///etc/passwd", "https://", "ytsearch:cats"])
+@pytest.mark.parametrize("url", ["", "not a url", "file:///etc/passwd", "https://", "https://[", "ytsearch:cats", "cats"])
 def test_rejects_urls_that_are_not_http(url):
     with pytest.raises(ValueError):
         core.download(url)
+
+
+@pytest.mark.parametrize(("text", "url"), [
+    (" https://x.com/a/status/1 ", "https://x.com/a/status/1"),
+    ("youtu.be/abc?t=1", "https://youtu.be/abc?t=1"),
+    ("example.com", "https://example.com"),
+    ("Listen to my song on Suno! https://suno.com/s/AbC123.", "https://suno.com/s/AbC123"),
+    ("web.archive.org/web/2020/https://e.com/a.mp4", "https://web.archive.org/web/2020/https://e.com/a.mp4"),
+])
+def test_accepts_pasted_urls(text, url):
+    assert core.validate_url(text) == url
 
 
 @pytest.mark.parametrize(("spec", "expected"), [

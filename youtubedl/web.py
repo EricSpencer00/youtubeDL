@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_file
 
-from . import core
+from . import core, runner
 
 MAX_PARALLEL_DOWNLOADS = 2
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
@@ -29,8 +29,9 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
 class Job:
     url: str
     options: core.Options
+    auto_update: bool = True
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
-    status: str = "queued"  # queued, downloading, processing, done, failed, cancelled
+    status: str = "queued"  # queued, updating, downloading, processing, done, failed, cancelled
     progress: core.Progress | None = None
     result: core.Result | None = None
     error: str | None = None
@@ -42,8 +43,12 @@ class Job:
             return
         self.status = "downloading"
         try:
-            self.result = core.download(
-                self.url, self.options, on_progress=self._on_progress, is_cancelled=self.cancel.is_set
+            self.result = runner.download(
+                self.url,
+                self.options,
+                auto_update=self.auto_update,
+                on_progress=self._on_progress,
+                is_cancelled=self.cancel.is_set,
             )
             self.status = "done"
         except core.Cancelled:
@@ -78,7 +83,9 @@ class Job:
 
 
 def create_app(
-    output_dir: Path = core.DEFAULT_OUTPUT_DIR, browser: str | None = core.DEFAULT_BROWSER
+    output_dir: Path = core.DEFAULT_OUTPUT_DIR,
+    browser: str | None = core.DEFAULT_BROWSER,
+    auto_update: bool = True,
 ) -> Flask:
     app = Flask(__name__)
     defaults = core.Options(output_dir=output_dir, cookies_from_browser=browser)
@@ -132,7 +139,7 @@ def create_app(
             core.build_params(options)
         except ValueError as error:
             return jsonify(error=str(error)), 400
-        job = Job(url, options)
+        job = Job(url, options, auto_update)
         jobs[job.id] = job
         executor.submit(job.run)
         return jsonify(job.to_json()), 201
@@ -162,8 +169,8 @@ def create_app(
     return app
 
 
-def serve(output_dir: Path, browser: str | None, port: int, open_browser: bool) -> None:
-    app = create_app(output_dir, browser)
+def serve(output_dir: Path, browser: str | None, port: int, open_browser: bool, auto_update: bool) -> None:
+    app = create_app(output_dir, browser, auto_update)
     url = f"http://127.0.0.1:{port}"
     if open_browser:
         timer = threading.Timer(1, webbrowser.open, [url])

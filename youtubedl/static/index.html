@@ -14,9 +14,9 @@
   form, .job { background: #1f2937; border-radius: .75rem; }
   form { display: grid; gap: 1rem; padding: 1.5rem; }
   .row { display: flex; flex-wrap: wrap; gap: 1rem; }
-  input[type=url], select { padding: .7rem .9rem; font: inherit; color: inherit; background: #374151;
+  input[type=text], select { padding: .7rem .9rem; font: inherit; color: inherit; background: #374151;
     border: 1px solid #4b5563; border-radius: .5rem; }
-  input[type=url] { width: 100%; }
+  input[type=text] { width: 100%; }
   ::placeholder { color: #9ca3af; opacity: 1; }
   select { flex: 1; min-width: 10rem; }
   label { display: flex; align-items: center; gap: .5rem; color: #d1d5db; }
@@ -39,9 +39,9 @@
 <body>
 <main>
   <h1>Video Downloader</h1>
-  <p class="intro">YouTube, Instagram, X and many other sites. Files are saved to <span id="output-dir">your downloads folder</span>.</p>
+  <p class="intro">YouTube, Instagram, X, Treblo and many other sites. Files are saved to <span id="output-dir">your downloads folder</span>.</p>
   <form id="form">
-    <input type="url" id="url" aria-label="Video URL" placeholder="Paste a video URL" required autofocus>
+    <input type="text" inputmode="url" autocomplete="off" spellcheck="false" id="url" aria-label="URL" placeholder="Paste any video or song URL" required autofocus>
     <div class="row">
       <select id="format" aria-label="Format">
         <option value="mp4">Video (MP4)</option>
@@ -66,7 +66,7 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const ACTIVE = ["queued", "downloading", "processing"];
+const ACTIVE = ["queued", "updating", "downloading", "processing"];
 let timer, lastJobs;
 
 // Titles come from arbitrary websites, so only ever insert them as text.
@@ -93,6 +93,7 @@ function showError(message) {
 }
 
 function describe(job) {
+  if (job.status === "updating") return "Updating yt-dlp";
   const parts = [job.status[0].toUpperCase() + job.status.slice(1), job.format.toUpperCase()];
   if (job.status === "downloading") {
     if (job.percent != null) parts.push(`${job.percent.toFixed(0)}%`);
